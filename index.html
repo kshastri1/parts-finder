@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Parts Finder</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // Lucide React Icons
+        const Search = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+        );
+
+        const Database = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4" />
+            </svg>
+        );
+
+        const Loader = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+        );
+
+        const AlertCircle = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+        );
+
+        const Lock = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+        );
+
+        const Unlock = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" />
+            </svg>
+        );
+
+        const Upload = ({ className }) => (
+            <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+            </svg>
+        );
+
+        function PartsSearchApp() {
+            const [data, setData] = useState([]);
+            const [searchTerm, setSearchTerm] = useState('');
+            const [searchColumn, setSearchColumn] = useState('B');
+            const [results, setResults] = useState([]);
+            const [loading, setLoading] = useState(true);
+            const [error, setError] = useState('');
+            const [adminMode, setAdminMode] = useState(false);
+            const [adminPassword, setAdminPassword] = useState('');
+            const [isAdmin, setIsAdmin] = useState(false);
+            const [lastUpdated, setLastUpdated] = useState('');
+
+            // CHANGE THIS PASSWORD TO YOUR OWN SECURE PASSWORD
+            const ADMIN_PASSWORD = 'admin123';
+
+            useEffect(() => {
+                loadExcelFile();
+            }, []);
+
+            const loadExcelFile = async () => {
+                setLoading(true);
+                setError('');
+                try {
+                    const response = await fetch('parts-finder.xlsx');
+                    
+                    if (!response.ok) {
+                        throw new Error('Data file not found. Please contact administrator to upload parts-finder.xlsx');
+                    }
+
+                    const arrayBuffer = await response.arrayBuffer();
+                    const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+                    const sheetName = workbook.SheetNames[0];
+                    const sheet = workbook.Sheets[sheetName];
+                    const jsonData = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+
+                    const rows = jsonData.slice(1).map(row => ({
+                        srNo: row[0] || '',
+                        trim1: row[1] || '',
+                        check1: row[2] || '',
+                        materialDesc: row[3] || ''
+                    })).filter(row => row.srNo || row.trim1 || row.check1 || row.materialDesc);
+
+                    setData(rows);
+                    setLastUpdated(new Date().toLocaleString());
+                    setLoading(false);
+                } catch (err) {
+                    setError(err.message);
+                    setLoading(false);
+                }
+            };
+
+            const handleAdminLogin = () => {
+                if (adminPassword === ADMIN_PASSWORD) {
+                    setIsAdmin(true);
+                    setAdminMode(false);
+                    setAdminPassword('');
+                } else {
+                    alert('Incorrect password');
+                    setAdminPassword('');
+                }
+            };
+
+            const handleFileUpload = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const workbook = XLSX.read(event.target.result, { type: 'binary' });
+                        const sheetName = workbook.SheetNames[0];
+                        const sheet = workbook.Sheets[sheetName];
+                        const jsonData = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+
+                        const rows = jsonData.slice(1).map(row => ({
+                            srNo: row[0] || '',
+                            trim1: row[1] || '',
+                            check1: row[2] || '',
+                            materialDesc: row[3] || ''
+                        })).filter(row => row.srNo || row.trim1 || row.check1 || row.materialDesc);
+
+                        setData(rows);
+                        setLastUpdated(new Date().toLocaleString());
+                        setError('');
+                        alert(`✓ File uploaded successfully! ${rows.length} records loaded.`);
+                    } catch (error) {
+                        alert('Error reading file. Please upload a valid Excel file.');
+                    }
+                };
+                reader.readAsBinaryString(file);
+            };
+
+            const handleSearch = () => {
+                if (!searchTerm.trim()) {
+                    setResults([]);
+                    return;
+                }
+
+                const searchLower = searchTerm.toLowerCase().trim();
+                let filtered = [];
+
+                if (searchColumn === 'B') {
+                    filtered = data
+                        .filter(row => row.trim1.toString().toLowerCase().includes(searchLower))
+                        .map(row => ({
+                            srNo: row.srNo,
+                            searchedIn: 'Trim 1',
+                            searchedValue: row.trim1,
+                            result1Label: 'Check 1',
+                            result1: row.check1,
+                            result2Label: 'Material Description',
+                            result2: row.materialDesc
+                        }));
+                } else if (searchColumn === 'C') {
+                    filtered = data
+                        .filter(row => row.check1.toString().toLowerCase().includes(searchLower))
+                        .map(row => ({
+                            srNo: row.srNo,
+                            searchedIn: 'Check 1',
+                            searchedValue: row.check1,
+                            result1Label: 'Trim 1',
+                            result1: row.trim1,
+                            result2Label: 'Material Description',
+                            result2: row.materialDesc
+                        }));
+                } else if (searchColumn === 'D') {
+                    filtered = data
+                        .filter(row => row.materialDesc.toString().toLowerCase().includes(searchLower))
+                        .map(row => ({
+                            srNo: row.srNo,
+                            searchedIn: 'Material Description',
+                            searchedValue: row.materialDesc,
+                            result1Label: 'Trim 1',
+                            result1: row.trim1,
+                            result2Label: 'Check 1',
+                            result2: row.check1
+                        }));
+                }
+
+                setResults(filtered);
+            };
+
+            if (loading) {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 flex items-center justify-center">
+                        <div className="text-center bg-white p-8 rounded-2xl shadow-xl">
+                            <Loader className="w-16 h-16 text-indigo-600 animate-spin mx-auto mb-4" />
+                            <p className="text-xl text-gray-700 font-semibold">Loading database...</p>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (error && !isAdmin) {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 flex items-center justify-center p-4">
+                        <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full">
+                            <AlertCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
+                            <h2 className="text-2xl font-bold text-gray-800 mb-3 text-center">Database Not Found</h2>
+                            <p className="text-gray-600 text-center mb-6">{error}</p>
+                            <button
+                                onClick={() => setAdminMode(true)}
+                                className="w-full px-6 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 transition-all flex items-center justify-center gap-2"
+                            >
+                                <Lock className="w-5 h-5" />
+                                Admin Login
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (adminMode) {
+                return (
+                    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 flex items-center justify-center p-4">
+                        <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full">
+                            <Lock className="w-16 h-16 text-indigo-600 mx-auto mb-4" />
+                            <h2 className="text-2xl font-bold text-gray-800 mb-6 text-center">Admin Access</h2>
+                            <input
+                                type="password"
+                                placeholder="Enter admin password"
+                                value={adminPassword}
+                                onChange={(e) => setAdminPassword(e.target.value)}
+                                onKeyPress={(e) => e.key === 'Enter' && handleAdminLogin()}
+                                className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 mb-4"
+                            />
+                            <div className="flex gap-3">
+                                <button
+                                    onClick={() => setAdminMode(false)}
+                                    className="flex-1 px-6 py-3 border-2 border-gray-300 text-gray-700 font-semibold rounded-xl hover:bg-gray-50 transition-all"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={handleAdminLogin}
+                                    className="flex-1 px-6 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 transition-all"
+                                >
+                                    Login
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 p-4 md:p-8">
+                    <div className="max-w-6xl mx-auto">
+                        <div className="bg-white rounded-2xl shadow-2xl p-6 md:p-8 mb-6">
+                            <div className="flex items-center justify-between flex-wrap gap-4">
+                                <div className="flex items-center gap-3">
+                                    <div className="bg-indigo-600 p-3 rounded-xl">
+                                        <Database className="w-8 h-8 text-white" />
+                                    </div>
+                                    <div>
+                                        <h1 className="text-2xl md:text-3xl font-bold text-gray-800">Parts Finder</h1>
+                                        <p className="text-sm text-gray-600">Search through {data.length} parts in database</p>
+                                    </div>
+                                </div>
+                                <button
+                                    onClick={() => isAdmin ? setIsAdmin(false) : setAdminMode(true)}
+                                    className="flex items-center gap-2 px-4 py-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-all"
+                                >
+                                    {isAdmin ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                                    <span className="hidden sm:inline">{isAdmin ? 'Exit Admin' : 'Admin'}</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        {isAdmin && (
+                            <div className="bg-gradient-to-r from-amber-50 to-orange-50 border-2 border-amber-300 rounded-2xl shadow-xl p-6 mb-6">
+                                <h2 className="text-xl font-bold text-amber-900 mb-4 flex items-center gap-2">
+                                    <Upload className="w-5 h-5" />
+                                    Admin Panel - Update Database
+                                </h2>
+                                <div className="bg-white rounded-xl p-4 mb-4">
+                                    <p className="text-sm text-gray-600 mb-2">
+                                        <strong>Current Data:</strong> {data.length} records
+                                    </p>
+                                    <p className="text-sm text-gray-600">
+                                        <strong>Last Updated:</strong> {lastUpdated || 'Initial load'}
+                                    </p>
+                                </div>
+                                <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-amber-400 rounded-xl cursor-pointer bg-white hover:bg-amber-50 transition-all">
+                                    <div className="flex flex-col items-center justify-center">
+                                        <Upload className="w-10 h-10 text-amber-600 mb-2" />
+                                        <p className="text-sm font-semibold text-gray-700">Upload new parts-finder.xlsx</p>
+                                        <p className="text-xs text-gray-500 mt-1">Click to update the database</p>
+                                    </div>
+                                    <input
+                                        type="file"
+                                        className="hidden"
+                                        accept=".xlsx,.xls"
+                                        onChange={handleFileUpload}
+                                    />
+                                </label>
+                            </div>
+                        )}
+
+                        <div className="bg-white rounded-2xl shadow-2xl p-6 md:p-8 mb-6">
+                            <h2 className="text-xl font-semibold text-gray-800 mb-6 flex items-center gap-2">
+                                <Search className="w-5 h-5 text-indigo-600" />
+                                Search Parts Database
+                            </h2>
+                            
+                            <div className="space-y-4">
+                                <div>
+                                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                                        Select Column to Search:
+                                    </label>
+                                    <select
+                                        value={searchColumn}
+                                        onChange={(e) => setSearchColumn(e.target.value)}
+                                        className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
+                                    >
+                                        <option value="B">Column B - Trim 1</option>
+                                        <option value="C">Column C - Check 1</option>
+                                        <option value="D">Column D - Material Description</option>
+                                    </select>
+                                </div>
+
+                                <div className="flex flex-col sm:flex-row gap-3">
+                                    <input
+                                        type="text"
+                                        placeholder="Enter search term..."
+                                        value={searchTerm}
+                                        onChange={(e) => setSearchTerm(e.target.value)}
+                                        onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
+                                        className="flex-1 px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
+                                    />
+                                    <button
+                                        onClick={handleSearch}
+                                        className="px-8 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 transition-all flex items-center justify-center gap-2 shadow-lg hover:shadow-xl"
+                                    >
+                                        <Search className="w-5 h-5" />
+                                        Search
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        {results.length > 0 && (
+                            <div className="bg-white rounded-2xl shadow-2xl p-6 md:p-8">
+                                <h2 className="text-xl font-semibold text-gray-800 mb-6">
+                                    Search Results <span className="text-indigo-600">({results.length} found)</span>
+                                </h2>
+                                <div className="space-y-4">
+                                    {results.map((result, index) => (
+                                        <div
+                                            key={index}
+                                            className="bg-gradient-to-br from-indigo-50 via-blue-50 to-purple-50 rounded-xl p-6 border-2 border-indigo-200 hover:border-indigo-300 transition-all"
+                                        >
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                <div className="bg-white rounded-lg p-4">
+                                                    <p className="text-xs text-gray-500 uppercase font-bold mb-1">Sr No</p>
+                                                    <p className="text-xl font-bold text-gray-800">{result.srNo}</p>
+                                                </div>
+                                                <div className="bg-indigo-100 rounded-lg p-4">
+                                                    <p className="text-xs text-indigo-700 uppercase font-bold mb-1">
+                                                        Searched: {result.searchedIn}
+                                                    </p>
+                                                    <p className="text-xl font-bold text-indigo-800">{result.searchedValue}</p>
+                                                </div>
+                                                <div className="bg-white rounded-lg p-4">
+                                                    <p className="text-xs text-gray-500 uppercase font-bold mb-1">{result.result1Label}</p>
+                                                    <p className="text-lg font-semibold text-gray-800">{result.result1}</p>
+                                                </div>
+                                                <div className="bg-white rounded-lg p-4">
+                                                    <p className="text-xs text-gray-500 uppercase font-bold mb-1">{result.result2Label}</p>
+                                                    <p className="text-lg font-semibold text-gray-800">{result.result2}</p>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {searchTerm && results.length === 0 && (
+                            <div className="bg-white rounded-2xl shadow-2xl p-8 text-center">
+                                <div className="text-6xl mb-4">🔍</div>
+                                <p className="text-xl text-gray-600 font-semibold">No results found</p>
+                                <p className="text-gray-500 mt-2">Try searching with different terms</p>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<PartsSearchApp />, document.getElementById('root'));
+    </script>
+</body>
+</html>
